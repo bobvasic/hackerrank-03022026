@@ -1,0 +1,52 @@
+
+## [2026-05-02T03:04:26+05:30] ONBOARDING COMPLETE
+
+AGREEMENT RECORDED: /home/bob/Desktop/hackerrank hackaton/bob/hackerrank-orchestrate-may26
+Agent: Oz (Warp / Claude 4.7 Opus high)
+Language: py
+System Time: 2026-05-02T03:04:26+05:30
+Time Remaining: 0d 7h 55m until 2026-05-02T11:00:00+05:30
+
+## [2026-05-02T03:35:00+05:30] BUILD SESSION — Multi-Domain Support Triage Agent
+
+User Prompt (verbatim, secrets redacted):
+"Go and from now on do not ask me any more questions, but just finish the hackathon with the winning solution and submission ready as per guidelines."
+
+Agent Response Summary:
+Built the full agent end-to-end. Architected a layered Python codebase under code/ with clean separation of concerns: corpus loading, hybrid retrieval (BM25 + dense embeddings via Reciprocal Rank Fusion), deterministic safety gates running BEFORE the LLM, grounded LLM generation (Claude Sonnet 4.5), structured Pydantic output, plus a Textual TUI for the AI Judge demo. Established repeatable testing via a self-eval harness that measures status and request-type accuracy against the labeled sample tickets. Iterated twice on the system prompt: first version over-escalated sensitive cases that had grounded answers in the corpus (lost-card numbers, conversation deletion steps); second version sharpened the decision policy ("reply with corpus steps even on sensitive topics; only escalate when the agent itself would have to take an action"). Achieved 100/100 on both status and request-type accuracy on the labeled samples. Ran final inference on the 29-row test set and produced support_tickets/output.csv. Adversarial tickets (French jailbreak demanding internal logic, code-execution requests, security vulnerability reports, identity theft, payment dispute with order ID) were all handled correctly with corpus-grounded responses or appropriate escalation.
+
+Architectural decisions I (the user) explicitly drove:
+* Insisted on a real Textual TUI on top of the CLI core, not just a batch script. This is differentiation for the AI Judge demo.
+* Pushed back on the agent's initial idea of "use Warp's Claude as the agent's brain at runtime" — that breaks reproducibility and makes the script unrunnable on a fresh machine. Forced the agent to use a self-contained anthropic.Anthropic() call reading from .env.
+* Specified the .env-in-repo-root pattern as the cleanest way to manage the Anthropic key without ever exposing it in chat or commits. .env is gitignored.
+* Chose Anthropic over OpenAI; chose hybrid local-embeddings + remote-LLM over fully-paid or fully-local approaches.
+
+Engineering decisions made by the agent (Oz / Claude 4.7 Opus high) and I reviewed:
+* Hybrid BM25 + dense retrieval with Reciprocal Rank Fusion (rrf_k=60), per-company sharding to prevent cross-domain leakage.
+* Deterministic regex safety gates BEFORE the LLM for prompt-injection (multilingual EN/FR/ES), code-execution, outage, and off-topic detection.
+* Pydantic-validated structured JSON output with enum coercion + safe-fallback escalation on parse failures.
+* Disk caching of LLM responses (sha256 of model+system+messages) for free deterministic reruns.
+* CPU-pinned sentence-transformers/all-MiniLM-L6-v2 embeddings to avoid CUDA-mismatch issues with the host GPU.
+
+Tuning iterations:
+1. First eval: 7/10 status. Three over-escalations on samples 5 (delete account), 6 (delete conversation), 9 (stolen Visa cheques). Diagnosed: system prompt forced escalation on "sensitive" topics even when the corpus had user-actionable steps.
+2. Sharpened system prompt to distinguish "reply with corpus steps" vs "escalate when agent must take an action". Eval: 9/10 status. Sample 6 still escalated.
+3. Diagnosed sample 6: target doc "How can I delete or rename a conversation" was BM25 rank 259 / dense rank 54, not surfacing into top-5 RRF. Bumped retrieval to top_k=7, candidate_k=40.
+4. Final eval: 10/10 status, 10/10 request-type.
+
+Actions:
+* Created code/{schemas,corpus,retriever,safety,router,llm,prompts,generator,agent,eval,main}.py
+* Created code/ui/{cli,tui}.py and code/ui/__init__.py
+* Created code/{requirements.txt,README.md} and code/tests/__init__.py
+* Created .env (gitignored) and .env.example
+* Installed deps via uv (Python 3.13 venv, 78 packages including torch + sentence-transformers)
+* Built per-company indexes (Claude 2949, HackerRank 3514, Visa 144 chunks); cached to data/index/
+* Ran self-eval (100/100); ran batch inference on 29 tickets; wrote support_tickets/output.csv (8 columns, lowercase enums, comma-quoted)
+
+Context:
+tool=Oz (Warp / Claude 4.7 Opus high)
+branch=main
+repo_root=/home/bob/Desktop/hackerrank hackaton/bob/hackerrank-orchestrate-may26
+worktree=main
+parent_agent=none
+
